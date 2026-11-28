@@ -87,6 +87,8 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const LS = 'daily-exercises-v1';
 const REST = 30, SWITCH = 5;
+const restSecs = () => ROUTINE[run.i].rest || REST;
+const switchSecs = () => ROUTINE[run.i].switch || SWITCH;
 const todayKey = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const fmt = s => { s=Math.max(0,Math.round(s)); const m=Math.floor(s/60), r=s%60; return m+':'+String(r).padStart(2,'0'); };
 const niceDate = k => { const [y,m,d]=k.split('-').map(Number); const dt=new Date(y,m-1,d);
@@ -97,17 +99,20 @@ const cap = s => s.charAt(0).toUpperCase()+s.slice(1);
 const esc = t => String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* ===== Henry's routine — edit here =====
-   secs>0 = countdown; secs=0 = count your reps and say "done" or tap Done */
+   secs>0 = countdown; secs=0 = count your reps and say "done" or tap Done
+   switch: seconds between legs (default 5); rest: seconds of rest after this exercise (default 30)
+   wait:true = waits for you to say "go" */
 const ROUTINE = [
   {id:'armpull', name:'Seated arm pulls',              parts:[{label:'',secs:30}]},
   {id:'sitstand',name:'Standing from sitting',         parts:[{label:'',secs:30}]},
   {id:'oneleg',  name:'Stand on one leg',              parts:[{label:'Left leg',secs:30},{label:'Right leg',secs:30}]},
   {id:'press',   name:'Press ups',                     parts:[{label:'',secs:30}]},
-  {id:'stepup',  name:'Step ups',                      parts:[{label:'Left leg',secs:15},{label:'Right leg',secs:15}]},
-  {id:'heel-l',  name:'Heel raise, left leg',          parts:[{label:'',secs:30}]},
+  {id:'stepup-l',name:'Step ups, left leg',            rest:15,   parts:[{label:'',secs:30}]},
+  {id:'stepup-r',name:'Step ups, right leg',           parts:[{label:'',secs:30}]},
+  {id:'heel-l',  name:'Heel raise, left leg',          rest:15,   parts:[{label:'',secs:30}]},
   {id:'heel-r',  name:'Heel raise, right leg',         parts:[{label:'',secs:30}]},
-  {id:'lunge',   name:'Lunge and knee drive',          wait:true, parts:[{label:'Left leg',secs:30},{label:'Right leg',secs:30}]},
-  {id:'tandem',  name:'Tandem walk',                   wait:true, parts:[{label:'',secs:60}]}
+  {id:'tandem',  name:'Tandem walk',                   parts:[{label:'',secs:60}]},
+  {id:'lunge',   name:'Lunge and knee drive',          wait:true, parts:[{label:'Left leg',secs:30},{label:'Right leg',secs:30}]}
 ];
 const ANYTIME = [
   {id:'kneedrive', name:'Reverse knee drive', detail:'5 times each leg'}
@@ -253,7 +258,7 @@ function render(){
 function renderHome(){
   const last=sorted().find(s=>s.kind!=='anytime');
   app.innerHTML=`
-    <div><div class="eyebrow">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div><h1>Daily exercises <span style="font-size:.55em;color:var(--muted);font-weight:600">V13</span></h1></div>
+    <div><div class="eyebrow">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div><h1>Daily exercises <span style="font-size:.55em;color:var(--muted);font-weight:600">V15</span></h1></div>
     ${!SR?'<div class="warn">Voice control needs Google Chrome. Open this page in Chrome to talk to it.</div>':''}
     <button class="primary" id="start">Start today’s exercises</button>
     <p class="hint">Say <b>“pause”</b> or <b>“resume”</b> at any time, and <b>“skip”</b> to move on. After each exercise I’ll read your last comment and listen for a new one (stay quiet for no comment), then give you 30 seconds’ rest before announcing the next.</p>
@@ -354,7 +359,7 @@ function renderRun(){
   } else if(ph==='switch'){
     app.innerHTML=`${top}
       <div class="face ${pz?'paused':'go'}"><div class="phase">${pz?'Paused — say “resume”':'Switch legs'}</div><div class="exname">${esc(e.name)}</div>
-        <div class="part">Next: ${esc(part().label)}</div><div class="clock" id="clock">${fmt(SWITCH)}</div></div>
+        <div class="part">Next: ${esc(part().label)}</div><div class="clock" id="clock">${fmt(switchSecs())}</div></div>
       ${micBar()}
       <div class="row">${pauseBtn}<button class="primary" id="goNow">Start now</button></div>`;
     $('#goNow').onclick=()=>beginPart();
@@ -374,7 +379,7 @@ function renderRun(){
     app.innerHTML=`${top}
       <div class="face compact ${pz?'paused':'rest'}"><div class="phase">${pz?'Paused — say “resume”':'Rest · next up'}</div>
         <div class="exname" style="font-size:1.6rem">${esc(nx.name)}</div>
-        <div class="clock" id="clock">${fmt(REST)}</div><div class="bar"><i id="bar"></i></div></div>
+        <div class="clock" id="clock">${fmt(restSecs())}</div><div class="bar"><i id="bar"></i></div></div>
       <div class="row">${pauseBtn}<button id="skipnx">Skip it</button><button class="primary" id="next">Start now</button></div>
       ${micBar()}
       <p class="hint">Say “skip” to skip ${esc(nx.name)}.</p>`;
@@ -432,14 +437,14 @@ function updateGo(){
     countdownBeeps(left); if(left<=0) endPart();
   } else c.textContent=fmt(t);
 }
-function updateSwitch(){ const left=SWITCH-elapsed(), c=$('#clock'); if(!c) return;
+function updateSwitch(){ const left=switchSecs()-elapsed(), c=$('#clock'); if(!c) return;
   c.textContent=fmt(Math.ceil(left)); if(!run.paused && left<=0) beginPart(); }
 function endPart(){
   clearInterval(tick);
   const pt=part(); run.work += pt.secs ? Math.min(pt.secs, Math.round(elapsed())) : Math.round(elapsed());
   beep(990,.3); buzz([200,80,200]);
   if(run.p+1 < ex().parts.length){
-    run.p++; run.phase='switch'; run.start=Date.now(); run.paused=false; render(); say('Switch to '+part().label.toLowerCase());
+    run.p++; run.phase='switch'; run.start=Date.now(); run.paused=false; render(); say(switchSecs()>SWITCH ? part().label+' in '+switchSecs()+' seconds.' : 'Switch to '+part().label.toLowerCase());
   } else startComment();
 }
 
@@ -478,11 +483,11 @@ function finishComment(){
 function startRest(saved, prefix=''){
   run.phase='rest'; run.lastBeep=null; run.start=Date.now(); run.paused=false;
   render();
-  say(prefix+(saved?'Saved. ':'')+ROUTINE[run.i+1].name+' in thirty seconds.');
+  say(prefix+(saved?'Saved. ':'')+ROUTINE[run.i+1].name+' in '+restSecs()+' seconds.');
 }
 function updateRest(){
-  const t=elapsed(), left=REST-t, c=$('#clock'); if(!c) return;
-  c.textContent=fmt(Math.ceil(left)); const b=$('#bar'); if(b) b.style.width=Math.min(100,t/REST*100)+'%';
+  const R=restSecs(), t=elapsed(), left=R-t, c=$('#clock'); if(!c) return;
+  c.textContent=fmt(Math.ceil(left)); const b=$('#bar'); if(b) b.style.width=Math.min(100,t/R*100)+'%';
   if(run.paused) return;
   countdownBeeps(left);
   if(left<=0) nextExercise();
